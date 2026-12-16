@@ -5,7 +5,7 @@ Zero-required-dependency, pure-math Rust motion, analytical spring physics, and 
 ## Design Principles
 
 - **Zero required dependencies** — core crate uses Rust `std` only (`#![forbid(unsafe_code)]`).
-- **Rust 2021, MSRV 1.96.0** — compiles cleanly across `edition = "2021"` and `edition = "2024"` consumers.
+- **Rust 2021, MSRV 1.94** — compiles cleanly across `edition = "2021"` and `edition = "2024"` consumers.
 - **Renderer-agnostic** — outputs pure math structs, normalized `(u, v)` deformation samples, cell states, pixel quads, optional 5×7 RGBA bitmap atlas bytes, and optional WGSL / GLSL ES 1.00 shader snippets.
 - **Frame-rate independent & deterministic** — closed-form physics and explicit seeds ensure identical motion at 60 Hz and 144 Hz and 100% headless unit testability.
 
