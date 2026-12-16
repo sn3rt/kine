@@ -78,9 +78,11 @@ fn kine_crt_collapse(uv: vec2<f32>, t: f32) -> vec4<f32> {
         let p = (tc - split) / (1.0 - split);
         let e = p * p;
         let glow = max(sin(p * 3.14159265), 0.0);
+        let cdist = clamp(length(uv - vec2<f32>(0.5, 0.5)) * 2.0, 0.0, 1.0);
+        let spot = glow * (1.0 - cdist) * (1.0 - cdist);
         sx = max(1.06 * (1.0 - e), 0.0005);
         sy = max(min_h * (1.0 - 0.5 * e), 0.0005);
-        bright = 2.0 * (1.0 - p) + 0.6 * glow;
+        bright = 2.0 * (1.0 - p) + 0.9 * spot;
         alpha = clamp(1.0 - e, 0.0, 1.0);
     }
     let su = 0.5 + (uv.x - 0.5) / sx;
@@ -183,5 +185,25 @@ fn kine_cursor_smear(
     let dist = length(frag_px - closest);
     let radius = max(cursor_size.x, cursor_size.y) * 0.45;
     return smoothstep(radius, 0.0, dist) * fade * fade;
+}
+"#;
+
+/// Blackbody-inspired ember color ramp matching `kine::color::ember_ramp`.
+///
+/// Entry point: `fn kine_ember_ramp(heat: f32) -> vec3<f32>`
+pub const EMBER_RAMP: &str = r#"
+fn kine_ember_ramp(heat: f32) -> vec3<f32> {
+    let h = clamp(heat, 0.0, 1.0);
+    let deep_red = vec3<f32>(0.45, 0.04, 0.01);
+    let bright_orange = vec3<f32>(1.0, 0.38, 0.04);
+    let warm_yellow = vec3<f32>(1.0, 0.85, 0.35);
+    let hot_white = vec3<f32>(1.0, 0.98, 0.88);
+    if (h < 0.4) {
+        return mix(deep_red, bright_orange, h / 0.4);
+    }
+    if (h < 0.78) {
+        return mix(bright_orange, warm_yellow, (h - 0.4) / 0.38);
+    }
+    return mix(warm_yellow, hot_white, (h - 0.78) / 0.22);
 }
 "#;

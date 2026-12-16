@@ -28,12 +28,19 @@ impl Default for Vortex {
 
 impl DeformField for Vortex {
     fn sample(&self, u: f32, v: f32, t: f32) -> DeformSample {
+        let (cx, cy) = self.center;
+        if !t.is_finite() || !u.is_finite() || !v.is_finite() {
+            return DeformSample::gone(cx, cy);
+        }
         let t = t.clamp(0.0, 1.0);
         if t <= 0.0 {
             return DeformSample::identity(u, v);
         }
+        if t >= 1.0 {
+            let pull = self.pull.clamp(0.0, 1.0);
+            return DeformSample::gone(cx + (u - cx) * (1.0 - pull), cy + (v - cy) * (1.0 - pull));
+        }
 
-        let (cx, cy) = self.center;
         let dx = u - cx;
         let dy = v - cy;
         let r = dx.hypot(dy);
@@ -64,6 +71,7 @@ mod tests {
     fn vortex_endpoints_and_swirl() {
         let fx = Vortex::default();
         assert_eq!(fx.sample(0.8, 0.5, 0.0), DeformSample::identity(0.8, 0.5));
+        assert_eq!(fx.sample(0.8, 0.5, f32::NAN).alpha, 0.0);
 
         let mid = fx.sample(0.8, 0.5, 0.5);
         assert!(mid.u.is_finite() && mid.v.is_finite());

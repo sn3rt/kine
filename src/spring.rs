@@ -129,7 +129,11 @@ impl<const N: usize> Spring<N> {
         start: Instant,
         params: SpringParams,
     ) -> Self {
-        if params.max_ms == 0 || params.stiffness <= 0.0 {
+        if params.max_ms == 0
+            || !params.stiffness.is_finite()
+            || params.stiffness <= 0.0
+            || !params.damping.is_finite()
+        {
             return Self {
                 to,
                 offset: [0.0; N],
@@ -179,7 +183,12 @@ impl<const N: usize> Spring<N> {
 
     /// Evaluate `(position, velocity)` at `t_secs` seconds after start.
     pub fn at_secs(&self, t_secs: f64) -> ([f64; N], [f64; N]) {
-        if self.params.max_ms == 0 || self.params.stiffness <= 0.0 {
+        if self.params.max_ms == 0
+            || !self.params.stiffness.is_finite()
+            || self.params.stiffness <= 0.0
+            || !self.params.damping.is_finite()
+            || !t_secs.is_finite()
+        {
             return (self.to, [0.0; N]);
         }
         let t = t_secs.max(0.0);
@@ -365,11 +374,16 @@ impl<const N: usize> Inertia<N> {
     /// Start inertial motion from `from` with velocity `vel` and decay rate `friction`
     /// (typical values: `6.0..=10.0`).
     pub fn new(from: [f64; N], vel: [f64; N], start: Instant, friction: f64) -> Self {
+        let friction = if friction.is_finite() {
+            friction.max(1e-6)
+        } else {
+            1.0
+        };
         Self {
             from,
             vel,
             start,
-            friction: friction.max(1e-6),
+            friction,
         }
     }
 
@@ -382,6 +396,9 @@ impl<const N: usize> Inertia<N> {
 
     /// Evaluate `(position, velocity)` at `t_secs` seconds after start.
     pub fn at_secs(&self, t_secs: f64) -> ([f64; N], [f64; N]) {
+        if !t_secs.is_finite() {
+            return (self.final_position(), [0.0; N]);
+        }
         let t = t_secs.max(0.0);
         let decay = (-self.friction * t).exp();
         let factor = (1.0 - decay) / self.friction;
@@ -636,5 +653,9 @@ mod tests {
             prev = p[0];
         }
         assert!(inertia.is_settled(start + ms(1500), 0.1));
+        assert_eq!(inertia.at_secs(f64::NAN), (inertia.final_position(), [0.0]));
+
+        let sp = Spring::new([0.0], [0.0], [10.0], start, SpringParams::SNAPPY);
+        assert_eq!(sp.at_secs(f64::NAN), ([10.0], [0.0]));
     }
 }

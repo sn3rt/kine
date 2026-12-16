@@ -34,8 +34,12 @@ impl Jelly {
 
 impl DeformField for Jelly {
     fn sample(&self, u: f32, v: f32, t: f32) -> DeformSample {
-        let scale = t.clamp(0.0, 1.0);
         let (vx, vy) = self.velocity;
+        if !t.is_finite() || !u.is_finite() || !v.is_finite() || !vx.is_finite() || !vy.is_finite()
+        {
+            return DeformSample::identity(u, v);
+        }
+        let scale = t.clamp(0.0, 1.0);
         if scale <= 0.0 || (vx == 0.0 && vy == 0.0) {
             return DeformSample::identity(u, v);
         }
@@ -95,6 +99,10 @@ mod tests {
         let bent = moving.sample_uv(0.0, 0.0);
         assert!(bent.u < 0.0, "trailing corner lags behind +vx");
         assert!(bent.v > 0.0, "trailing corner lags behind -vy");
+        assert_eq!(
+            moving.sample(0.25, 0.75, f32::NAN),
+            DeformSample::identity(0.25, 0.75)
+        );
         assert_eq!(moving.sample_mesh(4, 4, 1.0).len(), 25);
     }
 }

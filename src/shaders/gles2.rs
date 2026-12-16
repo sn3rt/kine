@@ -79,9 +79,11 @@ vec4 kine_crt_collapse(vec2 uv, float t) {
         float p = (tc - split) / (1.0 - split);
         float e = p * p;
         float glow = max(sin(p * 3.14159265), 0.0);
+        float cdist = clamp(length(uv - vec2(0.5, 0.5)) * 2.0, 0.0, 1.0);
+        float spot = glow * (1.0 - cdist) * (1.0 - cdist);
         sx = max(1.06 * (1.0 - e), 0.0005);
         sy = max(min_h * (1.0 - 0.5 * e), 0.0005);
-        bright = 2.0 * (1.0 - p) + 0.6 * glow;
+        bright = 2.0 * (1.0 - p) + 0.9 * spot;
         alpha = clamp(1.0 - e, 0.0, 1.0);
     }
     float su = 0.5 + (uv.x - 0.5) / sx;
@@ -151,5 +153,25 @@ vec3 kine_shockwave(vec2 uv, vec2 origin, float t) {
     vec2 dir = (dist > 0.00001) ? (d / dist) : vec2(0.0, 0.0);
     vec2 disp = dir * (0.04 * env);
     return vec3(disp.x, disp.y, clamp(env, 0.0, 1.0));
+}
+"#;
+
+/// Blackbody-inspired ember color ramp matching `kine::color::ember_ramp`.
+///
+/// Entry point: `vec3 kine_ember_ramp(float heat)`
+pub const EMBER_RAMP: &str = r#"
+vec3 kine_ember_ramp(float heat) {
+    float h = clamp(heat, 0.0, 1.0);
+    vec3 deep_red = vec3(0.45, 0.04, 0.01);
+    vec3 bright_orange = vec3(1.0, 0.38, 0.04);
+    vec3 warm_yellow = vec3(1.0, 0.85, 0.35);
+    vec3 hot_white = vec3(1.0, 0.98, 0.88);
+    if (h < 0.4) {
+        return mix(deep_red, bright_orange, h / 0.4);
+    }
+    if (h < 0.78) {
+        return mix(bright_orange, warm_yellow, (h - 0.4) / 0.38);
+    }
+    return mix(warm_yellow, hot_white, (h - 0.78) / 0.22);
 }
 "#;

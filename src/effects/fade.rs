@@ -18,7 +18,11 @@ impl FadeZoom {
     /// Opening look at eased progress `eased_t` in `0.0..=1.0`.
     #[inline]
     pub fn open(eased_t: f64, min_zoom: f64) -> Self {
-        let e = eased_t.clamp(0.0, 1.0);
+        let e = if eased_t.is_finite() {
+            eased_t.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
         Self {
             alpha: e as f32,
             zoom: min_zoom + (1.0 - min_zoom) * e,
@@ -28,7 +32,11 @@ impl FadeZoom {
     /// Closing look at eased progress `eased_t` in `0.0..=1.0`.
     #[inline]
     pub fn close(eased_t: f64, min_zoom: f64) -> Self {
-        let e = eased_t.clamp(0.0, 1.0);
+        let e = if eased_t.is_finite() {
+            eased_t.clamp(0.0, 1.0)
+        } else {
+            1.0
+        };
         Self {
             alpha: (1.0 - e) as f32,
             zoom: 1.0 - (1.0 - min_zoom) * e,
@@ -86,5 +94,7 @@ mod tests {
         let mid = FadeZoom::from_timeline(&tl, t0 + Duration::from_millis(100), DEFAULT_MIN_ZOOM);
         assert!(mid.alpha > 0.8 && mid.alpha < 1.0);
         assert!(mid.zoom > 0.98 && mid.zoom < 1.0);
+        assert_eq!(FadeZoom::open(f64::NAN, DEFAULT_MIN_ZOOM).alpha, 0.0);
+        assert_eq!(FadeZoom::close(f64::NAN, DEFAULT_MIN_ZOOM).alpha, 0.0);
     }
 }

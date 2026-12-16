@@ -23,6 +23,7 @@ mod tests {
         assert!(wgsl::SHOCKWAVE
             .contains("fn kine_shockwave(uv: vec2<f32>, origin: vec2<f32>, t: f32) -> vec3<f32>"));
         assert!(wgsl::CURSOR_SMEAR.contains("fn kine_cursor_smear("));
+        assert!(wgsl::EMBER_RAMP.contains("fn kine_ember_ramp(heat: f32) -> vec3<f32>"));
     }
 
     #[test]
@@ -33,6 +34,7 @@ mod tests {
             gles2::EMBER_DISSOLVE.contains("vec2 kine_ember_mask(vec2 uv, float t, float seed)")
         );
         assert!(gles2::SHOCKWAVE.contains("vec3 kine_shockwave(vec2 uv, vec2 origin, float t)"));
+        assert!(gles2::EMBER_RAMP.contains("vec3 kine_ember_ramp(float heat)"));
 
         let forbidden = [
             "vec2<f32>",
@@ -49,6 +51,7 @@ mod tests {
             gles2::CRT_COLLAPSE,
             gles2::EMBER_DISSOLVE,
             gles2::SHOCKWAVE,
+            gles2::EMBER_RAMP,
         ] {
             assert!(!src.trim().is_empty());
             for tok in forbidden {

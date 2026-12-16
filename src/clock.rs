@@ -4,7 +4,7 @@
 
 use std::time::{Duration, Instant};
 
-use crate::hash::next_seed;
+use crate::hash::{fold_seed, next_seed};
 
 /// Direction of a show/hide or open/close animation.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -29,24 +29,36 @@ pub enum Easing {
     EaseOutBack,
 }
 
+#[inline]
+fn clamp_unit(t: f64) -> f64 {
+    if !t.is_finite() {
+        return if t.is_sign_positive() && t.is_infinite() {
+            1.0
+        } else {
+            0.0
+        };
+    }
+    t.clamp(0.0, 1.0)
+}
+
 /// Cubic ease-out (`oxin` open/close fade): `1 - (1 - t)^3`.
 #[inline]
 pub fn ease_out_cubic(t: f64) -> f64 {
-    let t = t.clamp(0.0, 1.0);
+    let t = clamp_unit(t);
     1.0 - (1.0 - t).powi(3)
 }
 
 /// Quadratic ease-out (`oxin` & `krax` rain opening): `1 - (1 - t)^2`.
 #[inline]
 pub fn ease_out_quad(t: f64) -> f64 {
-    let t = t.clamp(0.0, 1.0);
+    let t = clamp_unit(t);
     1.0 - (1.0 - t) * (1.0 - t)
 }
 
 /// Quadratic ease-in-out (`oxin` & `krax` rain closing).
 #[inline]
 pub fn ease_in_out_quad(t: f64) -> f64 {
-    let t = t.clamp(0.0, 1.0);
+    let t = clamp_unit(t);
     if t < 0.5 {
         2.0 * t * t
     } else {
@@ -57,7 +69,7 @@ pub fn ease_in_out_quad(t: f64) -> f64 {
 /// Cubic ease-in-out.
 #[inline]
 pub fn ease_in_out_cubic(t: f64) -> f64 {
-    let t = t.clamp(0.0, 1.0);
+    let t = clamp_unit(t);
     if t < 0.5 {
         4.0 * t * t * t
     } else {
@@ -68,14 +80,14 @@ pub fn ease_in_out_cubic(t: f64) -> f64 {
 /// Quadratic ease-in: `t^2`.
 #[inline]
 pub fn ease_in_quad(t: f64) -> f64 {
-    let t = t.clamp(0.0, 1.0);
+    let t = clamp_unit(t);
     t * t
 }
 
 /// Exponential ease-out.
 #[inline]
 pub fn ease_out_expo(t: f64) -> f64 {
-    let t = t.clamp(0.0, 1.0);
+    let t = clamp_unit(t);
     if t >= 1.0 {
         1.0
     } else if t <= 0.0 {
@@ -88,7 +100,7 @@ pub fn ease_out_expo(t: f64) -> f64 {
 /// Back ease-out with slight overshoot before settling at `1.0`.
 #[inline]
 pub fn ease_out_back(t: f64) -> f64 {
-    let t = t.clamp(0.0, 1.0);
+    let t = clamp_unit(t);
     if t <= 0.0 {
         return 0.0;
     }
@@ -102,11 +114,11 @@ pub fn ease_out_back(t: f64) -> f64 {
 }
 
 impl Easing {
-    /// Evaluate this easing curve at `t` (clamped to `0.0..=1.0`).
+    /// Evaluate this easing curve at `t` (clamped to `0.0..=1.0`; `NaN` evaluates to `0.0`).
     #[inline]
     pub fn eval(self, t: f64) -> f64 {
         match self {
-            Easing::Linear => t.clamp(0.0, 1.0),
+            Easing::Linear => clamp_unit(t),
             Easing::EaseOutCubic => ease_out_cubic(t),
             Easing::EaseOutQuad => ease_out_quad(t),
             Easing::EaseInOutQuad => ease_in_out_quad(t),
@@ -247,7 +259,7 @@ impl Timeline {
     /// Fold the 64-bit `seed` into 32 bits for 32-bit effects (e.g. Rain).
     #[inline]
     pub const fn seed32(&self) -> u32 {
-        (self.seed ^ (self.seed >> 32)) as u32
+        fold_seed(self.seed)
     }
 }
 
@@ -272,6 +284,9 @@ mod tests {
             assert_eq!(e.eval(1.0), 1.0, "{e:?} at 1");
             assert_eq!(e.eval(-0.5), 0.0, "{e:?} below 0");
             assert_eq!(e.eval(2.0), 1.0, "{e:?} above 1");
+            assert_eq!(e.eval(f64::NAN), 0.0, "{e:?} at NaN");
+            assert_eq!(e.eval(f64::NEG_INFINITY), 0.0, "{e:?} at -inf");
+            assert_eq!(e.eval(f64::INFINITY), 1.0, "{e:?} at +inf");
         }
         assert!(Easing::EaseOutCubic.eval(0.5) > 0.8);
         assert!(Easing::EaseOutQuad.eval(0.5) > 0.5);

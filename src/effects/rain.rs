@@ -185,7 +185,12 @@ impl Rain {
     }
 
     fn head(&self, c: &Column, rows: i32) -> i32 {
-        let q = ((self.p - c.delay) / (1.0 - c.delay) * c.speed).clamp(0.0, 1.0);
+        let p = if self.p.is_finite() {
+            self.p.clamp(0.0, 1.0)
+        } else {
+            1.0
+        };
+        let q = ((p - c.delay) / (1.0 - c.delay) * c.speed).clamp(0.0, 1.0);
         (q * (rows + c.trail + 1) as f32).floor() as i32 - 1
     }
 
@@ -554,6 +559,12 @@ mod tests {
         assert!(r_in.showing && r_in.p > 0.25);
         assert!(!r_out.showing && r_out.p < 0.25);
         assert_eq!(r_out.elapsed_ms, 100);
+
+        let nan_rain = Rain {
+            p: f32::NAN,
+            ..r_out
+        };
+        assert!(nan_rain.visible_rows(0, 12).is_empty());
     }
 
     #[cfg(feature = "atlas")]

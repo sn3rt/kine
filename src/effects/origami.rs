@@ -28,6 +28,9 @@ impl Default for Origami {
 
 impl DeformField for Origami {
     fn sample(&self, u: f32, v: f32, t: f32) -> DeformSample {
+        if !t.is_finite() || !u.is_finite() || !v.is_finite() {
+            return DeformSample::gone(0.5, 0.5);
+        }
         let t = t.clamp(0.0, 1.0);
         if t <= 0.0 {
             return DeformSample::identity(u, v);
@@ -55,10 +58,12 @@ impl DeformField for Origami {
         let persp = (1.0 - self.perspective * sin_t * depth).clamp(0.1, 1.5);
         let out_ortho = 0.5 + (ortho - 0.5) * persp;
 
+        // Strong directional mountain-vs-valley shading so accordion facets read clearly
+        // in both terminals and flat 2D quads (both equal 1.0 at t = 0).
         let shade = if idx.is_multiple_of(2) {
-            0.55 + 0.45 * cos_t
+            0.78 + 0.22 * cos_t
         } else {
-            0.35 + 0.65 * cos_t
+            0.22 + 0.78 * cos_t
         };
         let alpha = if t >= 1.0 {
             0.0
@@ -88,15 +93,18 @@ mod tests {
     use super::*;
 
     #[test]
-    fn origami_identity_shading_and_collapse() {
+    fn origami_identity_shading_nan_and_collapse() {
         let fx = Origami::default();
         assert_eq!(fx.sample(0.1, 0.2, 0.0), DeformSample::identity(0.1, 0.2));
+        assert_eq!(fx.sample(0.1, 0.2, f32::NAN).alpha, 0.0);
 
         let even = fx.sample(0.12, 0.5, 0.5);
         let odd = fx.sample(0.37, 0.5, 0.5);
         assert!(
-            even.shade > odd.shade,
-            "alternating panels shade differently"
+            even.shade - odd.shade > 0.15,
+            "alternating panels should have clear shading contrast: {} vs {}",
+            even.shade,
+            odd.shade
         );
 
         let end = fx.sample(0.12, 0.5, 1.0);

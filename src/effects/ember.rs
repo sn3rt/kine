@@ -2,7 +2,7 @@
 
 use std::f32::consts::PI;
 
-use crate::hash::fbm2d;
+use crate::hash::{fbm2d, simplex2d};
 
 use super::{DeformField, DeformSample};
 
@@ -36,6 +36,9 @@ impl Default for Ember {
 
 impl DeformField for Ember {
     fn sample(&self, u: f32, v: f32, t: f32) -> DeformSample {
+        if !t.is_finite() || !u.is_finite() || !v.is_finite() {
+            return DeformSample::gone(u, v);
+        }
         let t = t.clamp(0.0, 1.0);
         if t <= 0.0 {
             return DeformSample::identity(u, v);
@@ -61,10 +64,18 @@ impl DeformField for Ember {
         let local = ((front - threshold) / ew).clamp(0.0, 1.0);
         let alpha = (1.0 - local * local).clamp(0.0, 1.0);
         let heat = (local * PI).sin().clamp(0.0, 1.0);
+
+        // Organic turbulent curl so burning embers sway gently as they rise.
+        let curl = simplex2d(
+            u * self.scale * 1.3 + 17.3,
+            v * self.scale * 1.3 + 31.7,
+            self.seed.wrapping_add(0x9e37_79b9),
+        );
+        let out_u = u + (curl - 0.5) * self.drift * 0.45 * local * local;
         let out_v = v - self.drift * local * local;
 
         DeformSample {
-            u,
+            u: out_u,
             v: out_v,
             alpha,
             heat,
@@ -78,13 +89,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn ember_endpoints_and_burning_edge() {
+    fn ember_endpoints_nan_and_burning_edge() {
         let fx = Ember {
             seed: 42,
             ..Default::default()
         };
         assert_eq!(fx.sample(0.3, 0.7, 0.0), DeformSample::identity(0.3, 0.7));
         assert_eq!(fx.sample(0.3, 0.7, 1.0).alpha, 0.0);
+        assert_eq!(fx.sample(0.3, 0.7, f32::NAN).alpha, 0.0);
 
         let mesh = fx.sample_mesh(12, 12, 0.5);
         assert_eq!(mesh.len(), 13 * 13);

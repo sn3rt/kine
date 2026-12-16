@@ -39,6 +39,12 @@ pub fn unit64(seed: u64, a: u64, b: u64, salt: u64) -> f32 {
     (h >> 40) as f32 / (1u64 << 24) as f32
 }
 
+/// Fold a 64-bit seed into 32 bits for 32-bit effects (e.g. Rain, Ember).
+#[inline]
+pub const fn fold_seed(seed: u64) -> u32 {
+    (seed ^ (seed >> 32)) as u32
+}
+
 /// Generate a fresh 64-bit seed for a new animation run.
 pub fn next_seed() -> u64 {
     static RUNS: AtomicU64 = AtomicU64::new(0);
@@ -166,6 +172,7 @@ mod tests {
         assert_eq!(mix64(0), 0);
         assert_eq!(mix64(42), mix64(42));
         assert_ne!(mix64(1), mix64(2));
+        assert_eq!(fold_seed(0x0000_0001_0000_0002), 3);
 
         for i in -5..50 {
             let u = unit32(7, i, 0);

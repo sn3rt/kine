@@ -63,6 +63,21 @@ pub fn cell_uv(col: u16, row: u16, cols: u16, rows: u16) -> (f32, f32) {
     (u.clamp(0.0, 1.0), v.clamp(0.0, 1.0))
 }
 
+/// Inverse of [`cell_uv`]: map normalized `(u, v)` to a grid cell `(col, row)`,
+/// returning `None` if either coordinate is non-finite or falls outside `cols × rows`.
+#[inline]
+pub fn uv_to_cell(u: f32, v: f32, cols: u16, rows: u16) -> Option<(u16, u16)> {
+    if !u.is_finite() || !v.is_finite() || cols == 0 || rows == 0 {
+        return None;
+    }
+    let col = (u * f32::from(cols) - 0.5).round() as i32;
+    let row = (v * f32::from(rows) - 0.5).round() as i32;
+    if col < 0 || col >= i32::from(cols) || row < 0 || row >= i32::from(rows) {
+        return None;
+    }
+    Some((col as u16, row as u16))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -98,5 +113,16 @@ mod tests {
         let (u, v) = cell_uv(0, 0, 2, 4);
         assert!((u - 0.25).abs() < 1e-6);
         assert!((v - 0.125).abs() < 1e-6);
+
+        for row in 0..4u16 {
+            for col in 0..2u16 {
+                let (cu, cv) = cell_uv(col, row, 2, 4);
+                assert_eq!(uv_to_cell(cu, cv, 2, 4), Some((col, row)));
+            }
+        }
+        assert_eq!(uv_to_cell(f32::NAN, 0.5, 10, 10), None);
+        assert_eq!(uv_to_cell(-0.2, 0.5, 10, 10), None);
+        assert_eq!(uv_to_cell(1.2, 0.5, 10, 10), None);
+        assert_eq!(uv_to_cell(0.5, 0.5, 0, 10), None);
     }
 }

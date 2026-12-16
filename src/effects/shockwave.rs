@@ -26,6 +26,9 @@ impl Default for Shockwave {
 
 impl DeformField for Shockwave {
     fn sample(&self, u: f32, v: f32, t: f32) -> DeformSample {
+        if !t.is_finite() || !u.is_finite() || !v.is_finite() {
+            return DeformSample::identity(u, v);
+        }
         let t = t.clamp(0.0, 1.0);
         if t <= 0.0 || t >= 1.0 {
             return DeformSample::identity(u, v);
@@ -72,6 +75,10 @@ mod tests {
         let fx = Shockwave::default();
         assert_eq!(fx.sample(0.5, 0.5, 0.0), DeformSample::identity(0.5, 0.5));
         assert_eq!(fx.sample(0.7, 0.5, 1.0), DeformSample::identity(0.7, 0.5));
+        assert_eq!(
+            fx.sample(0.7, 0.5, f32::NAN),
+            DeformSample::identity(0.7, 0.5)
+        );
 
         // At t = 0.2, radius = 0.29 -> point at (0.79, 0.5) sits right on the ring.
         let hit = fx.sample(0.79, 0.5, 0.2);
