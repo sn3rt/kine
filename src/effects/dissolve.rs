@@ -110,9 +110,7 @@ impl Iterator for SmallTrailIter {
                 continue;
             }
             let h = mix64(
-                self.cell_seed
-                    ^ (ty as u64).wrapping_mul(0xbf58_476d_1ce4_e5b9)
-                    ^ (self.tick >> 1),
+                self.cell_seed ^ (ty as u64).wrapping_mul(0xbf58_476d_1ce4_e5b9) ^ (self.tick >> 1),
             );
             let glyph = if k >= self.trail_length || (h & 3) == 0 || self.glyph_count == 0 {
                 DissolveGlyph::Evaporate((usize::from(k) + 1).min(FADE_GLYPHS.len() - 1))
@@ -164,6 +162,16 @@ pub enum DissolveCell {
 }
 
 /// Precomputed per-column upward Matrix dissolve field.
+///
+/// # Example
+///
+/// ```
+/// use kine::effects::dissolve::{DissolveCell, DissolveConfig, DissolveField, DISSOLVE_GLYPHS};
+///
+/// let field = DissolveField::new(80, 24, 0, 42, DissolveConfig::default());
+/// assert_eq!(field.eval_cell(0, 0, 1, 0.0, DISSOLVE_GLYPHS.len()), DissolveCell::Unchanged);
+/// assert_eq!(field.eval_cell(0, 0, 1, 1.0, DISSOLVE_GLYPHS.len()), DissolveCell::Gone);
+/// ```
 #[derive(Clone, Debug, PartialEq)]
 pub struct DissolveField {
     cols: u16,
@@ -231,6 +239,9 @@ impl DissolveField {
         t: f32,
         glyph_count: usize,
     ) -> DissolveCell {
+        if !t.is_finite() {
+            return DissolveCell::Gone;
+        }
         let t = t.clamp(0.0, 1.0);
         if self.cols == 0 || self.rows == 0 || col >= self.cols || row >= self.rows || t >= 1.0 {
             return DissolveCell::Gone;
@@ -244,9 +255,8 @@ impl DissolveField {
         let top = f32::from(self.top_margin);
 
         let jitter = unit64(self.seed, c, r, 3) * 0.08;
-        let start =
-            (self.delay[usize::from(col)] + (f32::from(row) / rows_f) * 0.14 + jitter)
-                .clamp(0.0, 0.44);
+        let start = (self.delay[usize::from(col)] + (f32::from(row) / rows_f) * 0.14 + jitter)
+            .clamp(0.0, 0.44);
         if t <= start {
             return DissolveCell::Unchanged;
         }
@@ -275,7 +285,14 @@ impl DissolveField {
         let bg_fade = (local_p * 1.35).clamp(0.0, 1.0);
         let keep_bold = local_p < 0.35;
 
-        let glyph = choose_glyph(self.cfg.glitch, cell_width, cell_seed, local_p, tick, glyph_count);
+        let glyph = choose_glyph(
+            self.cfg.glitch,
+            cell_width,
+            cell_seed,
+            local_p,
+            tick,
+            glyph_count,
+        );
 
         let trails = if self.cfg.trail_length > 0 && lift_rows >= 0.65 {
             let cur_row = (f32::from(row) - lift_rows).round() as i32;
@@ -359,6 +376,10 @@ mod tests {
                 );
             }
         }
+        assert_eq!(
+            field.eval_cell(0, 0, 1, f32::NAN, DISSOLVE_GLYPHS.len()),
+            DissolveCell::Gone
+        );
     }
 
     #[test]

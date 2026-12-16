@@ -119,6 +119,18 @@ impl Easing {
 }
 
 /// A timed animation run that supports seamless mid-flight direction reversal.
+///
+/// # Example
+///
+/// ```
+/// use std::time::{Duration, Instant};
+/// use kine::clock::{Dir, Timeline};
+///
+/// let t0 = Instant::now();
+/// let tl = Timeline::with_seed(Dir::Out, 500, 7, t0);
+/// assert_eq!(tl.t_out(t0), 0.0);
+/// assert_eq!(tl.t_out(t0 + Duration::from_millis(500)), 1.0);
+/// ```
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Timeline {
     pub dir: Dir,

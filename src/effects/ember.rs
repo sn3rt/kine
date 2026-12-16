@@ -79,13 +79,19 @@ mod tests {
 
     #[test]
     fn ember_endpoints_and_burning_edge() {
-        let fx = Ember { seed: 42, ..Default::default() };
+        let fx = Ember {
+            seed: 42,
+            ..Default::default()
+        };
         assert_eq!(fx.sample(0.3, 0.7, 0.0), DeformSample::identity(0.3, 0.7));
         assert_eq!(fx.sample(0.3, 0.7, 1.0).alpha, 0.0);
 
         let mesh = fx.sample_mesh(12, 12, 0.5);
         assert_eq!(mesh.len(), 13 * 13);
-        assert!(mesh.iter().any(|s| s.heat > 0.2), "expected glowing ember rim");
+        assert!(
+            mesh.iter().any(|s| s.heat > 0.2),
+            "expected glowing ember rim"
+        );
         assert!(mesh.iter().any(|s| s.alpha == 0.0), "expected burned cells");
         assert!(mesh.iter().any(|s| s.alpha == 1.0), "expected intact cells");
     }

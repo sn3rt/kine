@@ -210,7 +210,8 @@ impl<const N: usize> Spring<N> {
                 let a = self.offset[i];
                 let b = (self.vel[i] + alpha * a) / omega_d;
                 pos[i] += decay * (a * cos + b * sin);
-                vel[i] = decay * ((b * omega_d - a * alpha) * cos - (a * omega_d + b * alpha) * sin);
+                vel[i] =
+                    decay * ((b * omega_d - a * alpha) * cos - (a * omega_d + b * alpha) * sin);
             }
         } else {
             // Overdamped dual exponential decay.
@@ -291,7 +292,12 @@ impl<const N: usize> VelocityTracker<N> {
 
     /// Start tracking at `pos` and `now` with default tuning.
     pub const fn new(pos: [f64; N], now: Instant) -> Self {
-        Self::with_tuning(pos, now, Self::DEFAULT_SMOOTH_SECS, Self::DEFAULT_STILL_TIMEOUT)
+        Self::with_tuning(
+            pos,
+            now,
+            Self::DEFAULT_SMOOTH_SECS,
+            Self::DEFAULT_STILL_TIMEOUT,
+        )
     }
 
     /// Start tracking with explicit smoothing time constant and inactivity timeout.

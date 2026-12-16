@@ -78,13 +78,19 @@ mod tests {
     #[test]
     fn jelly_identity_at_rest_and_bends_with_velocity() {
         let rest = Jelly::default();
-        assert_eq!(rest.sample_uv(0.25, 0.75), DeformSample::identity(0.25, 0.75));
+        assert_eq!(
+            rest.sample_uv(0.25, 0.75),
+            DeformSample::identity(0.25, 0.75)
+        );
 
         let moving = Jelly {
             velocity: (2.0, -1.0),
             ..Default::default()
         };
-        assert_eq!(moving.sample(0.25, 0.75, 0.0), DeformSample::identity(0.25, 0.75));
+        assert_eq!(
+            moving.sample(0.25, 0.75, 0.0),
+            DeformSample::identity(0.25, 0.75)
+        );
 
         let bent = moving.sample_uv(0.0, 0.0);
         assert!(bent.u < 0.0, "trailing corner lags behind +vx");

@@ -67,7 +67,10 @@ mod tests {
 
         let mid = fx.sample(0.8, 0.5, 0.5);
         assert!(mid.u.is_finite() && mid.v.is_finite());
-        assert!((mid.v - 0.5).abs() > 1e-3, "point should swirl off horizontal");
+        assert!(
+            (mid.v - 0.5).abs() > 1e-3,
+            "point should swirl off horizontal"
+        );
 
         let end = fx.sample(0.8, 0.5, 1.0);
         assert_eq!(end.alpha, 0.0);

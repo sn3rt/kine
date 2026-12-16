@@ -94,7 +94,10 @@ mod tests {
 
         let even = fx.sample(0.12, 0.5, 0.5);
         let odd = fx.sample(0.37, 0.5, 0.5);
-        assert!(even.shade > odd.shade, "alternating panels shade differently");
+        assert!(
+            even.shade > odd.shade,
+            "alternating panels shade differently"
+        );
 
         let end = fx.sample(0.12, 0.5, 1.0);
         assert_eq!(end.alpha, 0.0);

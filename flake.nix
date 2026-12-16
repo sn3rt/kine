@@ -64,6 +64,7 @@
 
           checkPhase = ''
             runHook preCheck
+            cargo fmt --check
             cargo test --offline --no-default-features
             cargo test --offline --all-features
             cargo clippy --offline --all-targets --all-features -- -D warnings

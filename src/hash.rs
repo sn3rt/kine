@@ -211,8 +211,14 @@ mod tests {
             }
         }
 
-        assert!(max_s - min_s > 0.4, "simplex range too narrow: {min_s}..{max_s}");
-        assert!(max_f - min_f > 0.2, "fbm range too narrow: {min_f}..{max_f}");
+        assert!(
+            max_s - min_s > 0.4,
+            "simplex range too narrow: {min_s}..{max_s}"
+        );
+        assert!(
+            max_f - min_f > 0.2,
+            "fbm range too narrow: {min_f}..{max_f}"
+        );
         assert!(diff_seed_count > 350, "seeds should produce distinct noise");
     }
 }

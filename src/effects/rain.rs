@@ -180,8 +180,7 @@ impl Rain {
             delay: (jitter + wave + 0.06).clamp(0.0, 0.3),
             speed: 1.0 + unit32(self.seed, i, 1) * 0.38,
             trail: 6 + (unit32(self.seed, i, 2) * 8.0) as i32,
-            color_idx: ((unit32(self.seed, i, 3) * colors as f32) as usize)
-                .min(colors.max(1) - 1),
+            color_idx: ((unit32(self.seed, i, 3) * colors as f32) as usize).min(colors.max(1) - 1),
         }
     }
 
@@ -243,7 +242,8 @@ impl Rain {
             } else {
                 0.0
             };
-            let gap = d > 0 && hash32(self.seed ^ hash32((col * 7919 + row) as u32)).is_multiple_of(4);
+            let gap =
+                d > 0 && hash32(self.seed ^ hash32((col * 7919 + row) as u32)).is_multiple_of(4);
             let glyph = if gap || glyph_count == 0 {
                 None
             } else {
@@ -419,15 +419,33 @@ mod tests {
     #[test]
     fn opening_and_closing_endpoints_and_alignment() {
         let (w, h) = (800, 500);
-        assert!(rain(true, 0.0).visible_rects(w, h, CELL_W, CELL_H).is_empty());
-        assert!(rain(true, 0.0).pixel_quads(w, h, CELL_W, CELL_H, &GREEN).is_empty());
-        assert_eq!(area(&rain(true, 1.0).visible_rects(w, h, CELL_W, CELL_H)), i64::from(w * h));
-        assert!(rain(true, 1.0).pixel_quads(w, h, CELL_W, CELL_H, &GREEN).is_empty());
+        assert!(rain(true, 0.0)
+            .visible_rects(w, h, CELL_W, CELL_H)
+            .is_empty());
+        assert!(rain(true, 0.0)
+            .pixel_quads(w, h, CELL_W, CELL_H, &GREEN)
+            .is_empty());
+        assert_eq!(
+            area(&rain(true, 1.0).visible_rects(w, h, CELL_W, CELL_H)),
+            i64::from(w * h)
+        );
+        assert!(rain(true, 1.0)
+            .pixel_quads(w, h, CELL_W, CELL_H, &GREEN)
+            .is_empty());
 
-        assert_eq!(area(&rain(false, 0.0).visible_rects(w, h, CELL_W, CELL_H)), i64::from(w * h));
-        assert!(rain(false, 0.0).pixel_quads(w, h, CELL_W, CELL_H, &GREEN).is_empty());
-        assert!(rain(false, 1.0).visible_rects(w, h, CELL_W, CELL_H).is_empty());
-        assert!(rain(false, 1.0).pixel_quads(w, h, CELL_W, CELL_H, &GREEN).is_empty());
+        assert_eq!(
+            area(&rain(false, 0.0).visible_rects(w, h, CELL_W, CELL_H)),
+            i64::from(w * h)
+        );
+        assert!(rain(false, 0.0)
+            .pixel_quads(w, h, CELL_W, CELL_H, &GREEN)
+            .is_empty());
+        assert!(rain(false, 1.0)
+            .visible_rects(w, h, CELL_W, CELL_H)
+            .is_empty());
+        assert!(rain(false, 1.0)
+            .pixel_quads(w, h, CELL_W, CELL_H, &GREEN)
+            .is_empty());
 
         for r in rain(true, 0.5).visible_rects(w, h, CELL_W, CELL_H) {
             assert_eq!(r.y, 0);
@@ -454,17 +472,25 @@ mod tests {
         let (ow, oh) = (643, 487);
         for step in 0..=20 {
             let r = rain(step % 2 == 0, step as f32 / 20.0);
-            for b in r
-                .visible_rects(ow, oh, CELL_W, CELL_H)
-                .into_iter()
-                .chain(r.pixel_quads(ow, oh, CELL_W, CELL_H, &GREEN).into_iter().map(|q| q.rect))
-            {
-                assert!(b.x >= 0 && b.y >= 0 && b.x + b.w <= ow && b.y + b.h <= oh, "{b:?}");
+            for b in r.visible_rects(ow, oh, CELL_W, CELL_H).into_iter().chain(
+                r.pixel_quads(ow, oh, CELL_W, CELL_H, &GREEN)
+                    .into_iter()
+                    .map(|q| q.rect),
+            ) {
+                assert!(
+                    b.x >= 0 && b.y >= 0 && b.x + b.w <= ow && b.y + b.h <= oh,
+                    "{b:?}"
+                );
             }
         }
 
-        assert_eq!(area(&rain(true, 1.0).visible_rects(5, 5, CELL_W, CELL_H)), 25);
-        assert!(rain(true, 1.0).pixel_quads(5, 5, CELL_W, CELL_H, &GREEN).is_empty());
+        assert_eq!(
+            area(&rain(true, 1.0).visible_rects(5, 5, CELL_W, CELL_H)),
+            25
+        );
+        assert!(rain(true, 1.0)
+            .pixel_quads(5, 5, CELL_W, CELL_H, &GREEN)
+            .is_empty());
     }
 
     #[test]
@@ -474,7 +500,10 @@ mod tests {
         let heights: HashSet<i32> = a.iter().map(|r| r.h).collect();
         assert!(heights.len() > 3);
 
-        let other = Rain { seed: 8, ..rain(true, 0.4) };
+        let other = Rain {
+            seed: 8,
+            ..rain(true, 0.4)
+        };
         assert_ne!(a, other.visible_rects(800, 500, CELL_W, CELL_H));
 
         let colors = [[1.0, 0.0, 0.0], [0.0, 0.0, 1.0]];
@@ -482,13 +511,22 @@ mod tests {
         let used: HashSet<[u8; 3]> = quads
             .iter()
             .filter(|q| q.glyph.is_none())
-            .map(|q| [(q.color[0] > 0.0) as u8, (q.color[1] > 0.0) as u8, (q.color[2] > 0.0) as u8])
+            .map(|q| {
+                [
+                    (q.color[0] > 0.0) as u8,
+                    (q.color[1] > 0.0) as u8,
+                    (q.color[2] > 0.0) as u8,
+                ]
+            })
             .collect();
         assert_eq!(used.len(), 2);
 
         // Flicker rate over 1000ms: some change, < 25% change.
         let r0 = rain(false, 0.5);
-        let r1 = Rain { elapsed_ms: 1000, ..r0 };
+        let r1 = Rain {
+            elapsed_ms: 1000,
+            ..r0
+        };
         let mut total = 0usize;
         let mut changed = 0usize;
         for col in 0..40 {

@@ -2,7 +2,7 @@
 name = "kine"
 version = "0.1.0"
 edition = "2021"
-rust-version = "1.96"
+rust-version = "1.94"
 license = "MIT"
 repository = "https://github.com/sn3rt/kine"
 description = "Zero-dependency pure-math motion, spring physics, and visual effect engine for compositors, GPU terminals, and TUIs"
