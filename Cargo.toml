@@ -1,0 +1,20 @@
+[package]
+name = "kine"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.96"
+license = "MIT"
+repository = "https://github.com/sn3rt/kine"
+description = "Zero-dependency pure-math motion, spring physics, and visual effect engine for compositors, GPU terminals, and TUIs"
+
+[features]
+default = ["atlas"]
+# 5x7 hand-drawn Matrix glyph RGBA bitmap atlas + UV coordinates (zero deps).
+atlas = []
+# Paired WGSL (wgpu) and GLSL ES 1.00 (GLES2) shader snippet &str constants (zero deps).
+shaders = []
+# Optional Serialize/Deserialize on config & preset types.
+serde = ["dep:serde"]
+
+[dependencies]
+serde = { version = "1", features = ["derive"], optional = true }
