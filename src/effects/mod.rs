@@ -128,3 +128,80 @@ impl Mesh2D {
         indices
     }
 }
+
+/// Concrete [`DeformField`] dispatch enum covering every [`crate::config::AnimStyle`]
+/// where [`crate::config::AnimStyle::supports_deform_field`] is `true`.
+///
+/// Lets `oxin`, `krax`, `buff`, and `forn` share identical canonical defaults for
+/// all spatial deformation transitions without duplicating `match` boilerplate,
+/// while still allowing callers to override individual structs when needed.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum DeformEffect {
+    Suction(suction::Suction),
+    Crt(crt::CrtCollapse),
+    Origami(origami::Origami),
+    Ember(ember::Ember),
+    Shockwave(shockwave::Shockwave),
+    Vortex(vortex::Vortex),
+}
+
+impl DeformEffect {
+    /// Construct the default [`DeformEffect`] for `style` using `seed`, or `None`
+    /// for non-`DeformField` styles (`Rain`, `Dissolve`, `Fade`).
+    pub fn from_style(style: crate::config::AnimStyle, seed: u32) -> Option<Self> {
+        use crate::config::AnimStyle;
+        match style {
+            AnimStyle::Suction => Some(Self::Suction(suction::Suction::default())),
+            AnimStyle::Crt => Some(Self::Crt(crt::CrtCollapse::default())),
+            AnimStyle::Origami => Some(Self::Origami(origami::Origami::default())),
+            AnimStyle::Ember => Some(Self::Ember(ember::Ember {
+                seed,
+                ..Default::default()
+            })),
+            AnimStyle::Shockwave => Some(Self::Shockwave(shockwave::Shockwave::default())),
+            AnimStyle::Vortex => Some(Self::Vortex(vortex::Vortex::default())),
+            AnimStyle::Rain | AnimStyle::Dissolve | AnimStyle::Fade => None,
+        }
+    }
+}
+
+impl DeformField for DeformEffect {
+    #[inline]
+    fn sample(&self, u: f32, v: f32, t: f32) -> DeformSample {
+        match self {
+            Self::Suction(fx) => fx.sample(u, v, t),
+            Self::Crt(fx) => fx.sample(u, v, t),
+            Self::Origami(fx) => fx.sample(u, v, t),
+            Self::Ember(fx) => fx.sample(u, v, t),
+            Self::Shockwave(fx) => fx.sample(u, v, t),
+            Self::Vortex(fx) => fx.sample(u, v, t),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::AnimStyle;
+
+    #[test]
+    fn deform_effect_matches_supports_deform_field_and_transition_rule() {
+        for style in AnimStyle::ALL {
+            let fx = DeformEffect::from_style(style, 42);
+            assert_eq!(fx.is_some(), style.supports_deform_field(), "{style:?}");
+            if let Some(fx) = fx {
+                assert_eq!(
+                    fx.sample(0.3, 0.7, 0.0),
+                    DeformSample::identity(0.3, 0.7),
+                    "{style:?} at t=0"
+                );
+                let end = fx.sample(0.3, 0.7, 1.0);
+                if style.is_transition() {
+                    assert_eq!(end.alpha, 0.0, "{style:?} transition should be gone at t=1");
+                } else {
+                    assert_eq!(end.alpha, 1.0, "{style:?} pulse should stay intact at t=1");
+                }
+            }
+        }
+    }
+}

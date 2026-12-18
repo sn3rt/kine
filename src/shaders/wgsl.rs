@@ -1,6 +1,15 @@
 //! Composable WGSL shader snippets for `wgpu` consumers (`forn`).
+//!
+//! All parameterized functions mirror the corresponding Rust effect structs
+//! (`CrtCollapse`, `Ember`, `Shockwave`). Default-argument wrappers
+//! (`kine_crt_collapse`, `kine_ember_mask`, `kine_shockwave`) are retained for
+//! concise custom shaders and backwards compatibility.
+//!
+//! Always pass [`crate::hash::shader_seed`] (in `[0.0, 16.0)`) for `seed`
+//! uniforms so GPU noise matches CPU [`crate::hash::simplex2d`] /
+//! [`crate::effects::ember::Ember`] identically.
 
-/// 2D Simplex noise normalized to `0.0..=1.0`.
+/// 2D Simplex noise normalized to `0.0..=1.0` (exact match with [`crate::hash::simplex2d_f32`]).
 ///
 /// Entry point: `fn kine_simplex2d(p: vec2<f32>, seed: f32) -> f32`
 pub const SIMPLEX2D: &str = r#"
@@ -50,10 +59,18 @@ fn kine_simplex2d(p: vec2<f32>, seed: f32) -> f32 {
 
 /// Two-stage CRT power-off collapse.
 ///
-/// Entry point: `fn kine_crt_collapse(uv: vec2<f32>, t: f32) -> vec4<f32>`
+/// Entry points:
+/// - `fn kine_crt_collapse_params(uv: vec2<f32>, t: f32, split_t: f32, min_line_thickness: f32) -> vec4<f32>`
+/// - `fn kine_crt_collapse(uv: vec2<f32>, t: f32) -> vec4<f32>` (defaults: `0.55`, `0.02`)
+///
 /// Returns `vec4(sample_u, sample_v, brightness, mask)`.
 pub const CRT_COLLAPSE: &str = r#"
-fn kine_crt_collapse(uv: vec2<f32>, t: f32) -> vec4<f32> {
+fn kine_crt_collapse_params(
+    uv: vec2<f32>,
+    t: f32,
+    split_t: f32,
+    min_line_thickness: f32,
+) -> vec4<f32> {
     let tc = clamp(t, 0.0, 1.0);
     if (tc <= 0.0) {
         return vec4<f32>(uv.x, uv.y, 1.0, 1.0);
@@ -61,8 +78,8 @@ fn kine_crt_collapse(uv: vec2<f32>, t: f32) -> vec4<f32> {
     if (tc >= 1.0) {
         return vec4<f32>(0.5, 0.5, 0.0, 0.0);
     }
-    let split = 0.55;
-    let min_h = 0.02;
+    let split = clamp(split_t, 0.05, 0.95);
+    let min_h = clamp(min_line_thickness, 0.001, 0.5);
     var sx = 1.0;
     var sy = 1.0;
     var bright = 1.0;
@@ -90,48 +107,84 @@ fn kine_crt_collapse(uv: vec2<f32>, t: f32) -> vec4<f32> {
     let inside = step(0.0, su) * step(su, 1.0) * step(0.0, sv) * step(sv, 1.0);
     return vec4<f32>(clamp(su, 0.0, 1.0), clamp(sv, 0.0, 1.0), bright, inside * alpha);
 }
+
+fn kine_crt_collapse(uv: vec2<f32>, t: f32) -> vec4<f32> {
+    return kine_crt_collapse_params(uv, t, 0.55, 0.02);
+}
 "#;
 
-/// Ember burn mask built on [`SIMPLEX2D`] (`kine_simplex2d` must be included in the shader module).
+/// Ember burn & upward drift built on [`SIMPLEX2D`] (`kine_simplex2d` must be included).
 ///
-/// Entry point: `fn kine_ember_mask(uv: vec2<f32>, t: f32, seed: f32) -> vec2<f32>`
-/// Returns `vec2(alpha, heat)`.
+/// Exact CPU↔GPU parity with [`crate::effects::ember::Ember`] when `seed` is
+/// [`crate::hash::shader_seed`].
+///
+/// Entry points:
+/// - `fn kine_ember(uv: vec2<f32>, t: f32, seed: f32, scale: f32, edge_width: f32, direction: vec2<f32>, drift: f32) -> vec4<f32>`
+///   Returns `vec4(sample_u, sample_v, alpha, heat)` with pull-mode drift matching CPU upward lift.
+/// - `fn kine_ember_mask(uv: vec2<f32>, t: f32, seed: f32) -> vec2<f32>`
+///   Returns `vec2(alpha, heat)` using default `Ember` parameters.
 pub const EMBER_DISSOLVE: &str = r#"
-fn kine_ember_mask(uv: vec2<f32>, t: f32, seed: f32) -> vec2<f32> {
+fn kine_ember(
+    uv: vec2<f32>,
+    t: f32,
+    seed: f32,
+    scale: f32,
+    edge_width: f32,
+    direction: vec2<f32>,
+    drift: f32,
+) -> vec4<f32> {
     let tc = clamp(t, 0.0, 1.0);
     if (tc <= 0.0) {
-        return vec2<f32>(1.0, 0.0);
+        return vec4<f32>(uv.x, uv.y, 1.0, 0.0);
     }
     if (tc >= 1.0) {
-        return vec2<f32>(0.0, 0.0);
+        return vec4<f32>(uv.x, clamp(uv.y + drift, 0.0, 1.0), 0.0, 0.0);
     }
-    let p = uv * 4.5;
+    let p = uv * scale;
     let n0 = kine_simplex2d(p, seed);
     let n1 = kine_simplex2d(p * 2.0, seed + 13.7);
-    let n2 = kine_simplex2d(p * 4.0, seed + 29.3);
+    let n2 = kine_simplex2d(p * 4.0, seed + 27.4);
     let fbm = (n0 + 0.5 * n1 + 0.25 * n2) / 1.75;
-    let threshold = clamp(fbm - 0.35 * (uv.y - 0.5), 0.0, 1.0);
-    let ew = 0.14;
+    let bias = dot(direction, uv - vec2<f32>(0.5, 0.5));
+    let threshold = clamp(fbm + bias, 0.0, 1.0);
+    let ew = max(edge_width, 0.001);
     let front = tc * (1.0 + ew);
     if (front <= threshold) {
-        return vec2<f32>(1.0, 0.0);
+        return vec4<f32>(uv.x, uv.y, 1.0, 0.0);
     }
     if (front >= threshold + ew) {
-        return vec2<f32>(0.0, 0.0);
+        return vec4<f32>(uv.x, clamp(uv.y + drift, 0.0, 1.0), 0.0, 0.0);
     }
     let local = clamp((front - threshold) / ew, 0.0, 1.0);
-    let alpha = clamp(1.0 - local * local, 0.0, 1.0);
+    let l2 = local * local;
+    let alpha = clamp(1.0 - l2, 0.0, 1.0);
     let heat = clamp(sin(local * 3.14159265), 0.0, 1.0);
-    return vec2<f32>(alpha, heat);
+    let curl = kine_simplex2d(p * 1.3 + vec2<f32>(17.3, 31.7), seed + 41.1);
+    let su = clamp(uv.x - (curl - 0.5) * drift * 0.45 * l2, 0.0, 1.0);
+    let sv = clamp(uv.y + drift * l2, 0.0, 1.0);
+    return vec4<f32>(su, sv, alpha, heat);
+}
+
+fn kine_ember_mask(uv: vec2<f32>, t: f32, seed: f32) -> vec2<f32> {
+    return kine_ember(uv, t, seed, 4.5, 0.14, vec2<f32>(0.0, -0.35), 0.18).zw;
 }
 "#;
 
 /// Expanding radial shockwave ripple.
 ///
-/// Entry point: `fn kine_shockwave(uv: vec2<f32>, origin: vec2<f32>, t: f32) -> vec3<f32>`
+/// Entry points:
+/// - `fn kine_shockwave_params(uv: vec2<f32>, origin: vec2<f32>, t: f32, width: f32, amplitude: f32) -> vec3<f32>`
+/// - `fn kine_shockwave(uv: vec2<f32>, origin: vec2<f32>, t: f32) -> vec3<f32>` (defaults: `0.14`, `0.04`)
+///
 /// Returns `vec3(du, dv, glow)`.
 pub const SHOCKWAVE: &str = r#"
-fn kine_shockwave(uv: vec2<f32>, origin: vec2<f32>, t: f32) -> vec3<f32> {
+fn kine_shockwave_params(
+    uv: vec2<f32>,
+    origin: vec2<f32>,
+    t: f32,
+    width: f32,
+    amplitude: f32,
+) -> vec3<f32> {
     let tc = clamp(t, 0.0, 1.0);
     if (tc <= 0.0 || tc >= 1.0) {
         return vec3<f32>(0.0, 0.0, 0.0);
@@ -139,19 +192,23 @@ fn kine_shockwave(uv: vec2<f32>, origin: vec2<f32>, t: f32) -> vec3<f32> {
     let d = uv - origin;
     let dist = length(d);
     let radius = tc * 1.45;
-    let width = 0.14;
+    let w = max(width, 0.001);
     let delta = abs(dist - radius);
-    if (delta >= width) {
+    if (delta >= w) {
         return vec3<f32>(0.0, 0.0, 0.0);
     }
-    let x = 1.0 - delta / width;
+    let x = 1.0 - delta / w;
     let bell = x * x * (3.0 - 2.0 * x);
     let decay = (1.0 - tc) * (1.0 - tc);
     let ramp = min(tc / 0.05, 1.0);
     let env = bell * decay * ramp;
     let dir = select(vec2<f32>(0.0, 0.0), d / dist, dist > 0.00001);
-    let disp = dir * (0.04 * env);
+    let disp = dir * (amplitude * env);
     return vec3<f32>(disp.x, disp.y, clamp(env, 0.0, 1.0));
+}
+
+fn kine_shockwave(uv: vec2<f32>, origin: vec2<f32>, t: f32) -> vec3<f32> {
+    return kine_shockwave_params(uv, origin, t, 0.14, 0.04);
 }
 "#;
 

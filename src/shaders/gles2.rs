@@ -1,10 +1,24 @@
 //! Strict GLSL ES 1.00 (`GLES2`) shader snippets for `oxin` (`wlroots` GLES2).
 //!
-//! Highp/mediump-safe with zero bitwise operators, zero array constructors,
-//! and zero GLSL ES 3.00 / WGSL syntax.
+//! Zero bitwise operators, zero array constructors, and zero GLSL ES 3.00 / WGSL syntax.
+//!
+//! # Floating-Point Precision Requirements
+//!
+//! - **`mediump`-safe** (works on all GLES2 GPUs, including 16-bit fragment GPUs
+//!   like PinePhone's Mali-400): [`CRT_COLLAPSE`], [`SHOCKWAVE`], [`EMBER_RAMP`].
+//! - **`highp` required** (`#ifdef GL_FRAGMENT_PRECISION_HIGH precision highp float;`):
+//!   [`SIMPLEX2D`] and [`EMBER_DISSOLVE`]. `kine_permute3` peaks at
+//!   `34 * 289² ≈ 2.84e6`, which fits cleanly in 32-bit IEEE `highp` float (exact
+//!   integers up to `1.67e7`) but overflows 16-bit `mediump` (`max 65504`). On
+//!   `mediump`-only GPUs, check `AnimStyle::needs_highp_shader()` and fall back
+//!   to CPU mesh evaluation or reject `ember`.
+//! - Always pass [`crate::hash::shader_seed`] (in `[0.0, 16.0)`) for the `seed`
+//!   uniform so `seed * 17.31` / `seed * 31.17` preserves full mantissa precision
+//!   and matches CPU [`crate::hash::simplex2d`] / [`crate::effects::ember::Ember`].
 
-/// 2D Simplex noise normalized to `0.0..=1.0`.
+/// 2D Simplex noise normalized to `0.0..=1.0` (**requires `highp float`**).
 ///
+/// Exact match with [`crate::hash::simplex2d_f32`].
 /// Entry point: `float kine_simplex2d(vec2 p, float seed)`
 pub const SIMPLEX2D: &str = r#"
 vec3 kine_mod289_v3(vec3 x) {
@@ -49,12 +63,15 @@ float kine_simplex2d(vec2 p, float seed) {
 }
 "#;
 
-/// Two-stage CRT power-off collapse.
+/// Two-stage CRT power-off collapse (`mediump`-safe).
 ///
-/// Entry point: `vec4 kine_crt_collapse(vec2 uv, float t)`
+/// Entry points:
+/// - `vec4 kine_crt_collapse_params(vec2 uv, float t, float split_t, float min_line_thickness)`
+/// - `vec4 kine_crt_collapse(vec2 uv, float t)` (defaults: `0.55`, `0.02`)
+///
 /// Returns `vec4(sample_u, sample_v, brightness, mask)`.
 pub const CRT_COLLAPSE: &str = r#"
-vec4 kine_crt_collapse(vec2 uv, float t) {
+vec4 kine_crt_collapse_params(vec2 uv, float t, float split_t, float min_line_thickness) {
     float tc = clamp(t, 0.0, 1.0);
     if (tc <= 0.0) {
         return vec4(uv.x, uv.y, 1.0, 1.0);
@@ -62,8 +79,8 @@ vec4 kine_crt_collapse(vec2 uv, float t) {
     if (tc >= 1.0) {
         return vec4(0.5, 0.5, 0.0, 0.0);
     }
-    float split = 0.55;
-    float min_h = 0.02;
+    float split = clamp(split_t, 0.05, 0.95);
+    float min_h = clamp(min_line_thickness, 0.001, 0.5);
     float sx = 1.0;
     float sy = 1.0;
     float bright = 1.0;
@@ -91,48 +108,79 @@ vec4 kine_crt_collapse(vec2 uv, float t) {
     float inside = step(0.0, su) * step(su, 1.0) * step(0.0, sv) * step(sv, 1.0);
     return vec4(clamp(su, 0.0, 1.0), clamp(sv, 0.0, 1.0), bright, inside * alpha);
 }
-"#;
 
-/// Ember burn mask built on [`SIMPLEX2D`] (`kine_simplex2d` must be included in the shader).
-///
-/// Entry point: `vec2 kine_ember_mask(vec2 uv, float t, float seed)`
-/// Returns `vec2(alpha, heat)`.
-pub const EMBER_DISSOLVE: &str = r#"
-vec2 kine_ember_mask(vec2 uv, float t, float seed) {
-    float tc = clamp(t, 0.0, 1.0);
-    if (tc <= 0.0) {
-        return vec2(1.0, 0.0);
-    }
-    if (tc >= 1.0) {
-        return vec2(0.0, 0.0);
-    }
-    vec2 p = uv * 4.5;
-    float n0 = kine_simplex2d(p, seed);
-    float n1 = kine_simplex2d(p * 2.0, seed + 13.7);
-    float n2 = kine_simplex2d(p * 4.0, seed + 29.3);
-    float fbm = (n0 + 0.5 * n1 + 0.25 * n2) / 1.75;
-    float threshold = clamp(fbm - 0.35 * (uv.y - 0.5), 0.0, 1.0);
-    float ew = 0.14;
-    float front = tc * (1.0 + ew);
-    if (front <= threshold) {
-        return vec2(1.0, 0.0);
-    }
-    if (front >= threshold + ew) {
-        return vec2(0.0, 0.0);
-    }
-    float local = clamp((front - threshold) / ew, 0.0, 1.0);
-    float alpha = clamp(1.0 - local * local, 0.0, 1.0);
-    float heat = clamp(sin(local * 3.14159265), 0.0, 1.0);
-    return vec2(alpha, heat);
+vec4 kine_crt_collapse(vec2 uv, float t) {
+    return kine_crt_collapse_params(uv, t, 0.55, 0.02);
 }
 "#;
 
-/// Expanding radial shockwave ripple.
+/// Ember burn & upward drift built on [`SIMPLEX2D`] (**requires `highp float`**;
+/// `kine_simplex2d` must be included in the shader).
 ///
-/// Entry point: `vec3 kine_shockwave(vec2 uv, vec2 origin, float t)`
+/// Exact CPU↔GPU parity with [`crate::effects::ember::Ember`] when `seed` is
+/// [`crate::hash::shader_seed`].
+///
+/// Entry points:
+/// - `vec4 kine_ember(vec2 uv, float t, float seed, float scale, float edge_width, vec2 direction, float drift)`
+///   Returns `vec4(sample_u, sample_v, alpha, heat)` with pull-mode drift matching CPU upward lift.
+/// - `vec2 kine_ember_mask(vec2 uv, float t, float seed)`
+///   Returns `vec2(alpha, heat)` using default `Ember` parameters.
+pub const EMBER_DISSOLVE: &str = r#"
+vec4 kine_ember(
+    vec2 uv,
+    float t,
+    float seed,
+    float scale,
+    float edge_width,
+    vec2 direction,
+    float drift
+) {
+    float tc = clamp(t, 0.0, 1.0);
+    if (tc <= 0.0) {
+        return vec4(uv.x, uv.y, 1.0, 0.0);
+    }
+    if (tc >= 1.0) {
+        return vec4(uv.x, clamp(uv.y + drift, 0.0, 1.0), 0.0, 0.0);
+    }
+    vec2 p = uv * scale;
+    float n0 = kine_simplex2d(p, seed);
+    float n1 = kine_simplex2d(p * 2.0, seed + 13.7);
+    float n2 = kine_simplex2d(p * 4.0, seed + 27.4);
+    float fbm = (n0 + 0.5 * n1 + 0.25 * n2) / 1.75;
+    float bias = dot(direction, uv - vec2(0.5, 0.5));
+    float threshold = clamp(fbm + bias, 0.0, 1.0);
+    float ew = max(edge_width, 0.001);
+    float front = tc * (1.0 + ew);
+    if (front <= threshold) {
+        return vec4(uv.x, uv.y, 1.0, 0.0);
+    }
+    if (front >= threshold + ew) {
+        return vec4(uv.x, clamp(uv.y + drift, 0.0, 1.0), 0.0, 0.0);
+    }
+    float local = clamp((front - threshold) / ew, 0.0, 1.0);
+    float l2 = local * local;
+    float alpha = clamp(1.0 - l2, 0.0, 1.0);
+    float heat = clamp(sin(local * 3.14159265), 0.0, 1.0);
+    float curl = kine_simplex2d(p * 1.3 + vec2(17.3, 31.7), seed + 41.1);
+    float su = clamp(uv.x - (curl - 0.5) * drift * 0.45 * l2, 0.0, 1.0);
+    float sv = clamp(uv.y + drift * l2, 0.0, 1.0);
+    return vec4(su, sv, alpha, heat);
+}
+
+vec2 kine_ember_mask(vec2 uv, float t, float seed) {
+    return kine_ember(uv, t, seed, 4.5, 0.14, vec2(0.0, -0.35), 0.18).zw;
+}
+"#;
+
+/// Expanding radial shockwave ripple (`mediump`-safe).
+///
+/// Entry points:
+/// - `vec3 kine_shockwave_params(vec2 uv, vec2 origin, float t, float width, float amplitude)`
+/// - `vec3 kine_shockwave(vec2 uv, vec2 origin, float t)` (defaults: `0.14`, `0.04`)
+///
 /// Returns `vec3(du, dv, glow)`.
 pub const SHOCKWAVE: &str = r#"
-vec3 kine_shockwave(vec2 uv, vec2 origin, float t) {
+vec3 kine_shockwave_params(vec2 uv, vec2 origin, float t, float width, float amplitude) {
     float tc = clamp(t, 0.0, 1.0);
     if (tc <= 0.0 || tc >= 1.0) {
         return vec3(0.0, 0.0, 0.0);
@@ -140,23 +188,27 @@ vec3 kine_shockwave(vec2 uv, vec2 origin, float t) {
     vec2 d = uv - origin;
     float dist = length(d);
     float radius = tc * 1.45;
-    float width = 0.14;
+    float w = max(width, 0.001);
     float delta = abs(dist - radius);
-    if (delta >= width) {
+    if (delta >= w) {
         return vec3(0.0, 0.0, 0.0);
     }
-    float x = 1.0 - delta / width;
+    float x = 1.0 - delta / w;
     float bell = x * x * (3.0 - 2.0 * x);
     float decay = (1.0 - tc) * (1.0 - tc);
     float ramp = min(tc / 0.05, 1.0);
     float env = bell * decay * ramp;
     vec2 dir = (dist > 0.00001) ? (d / dist) : vec2(0.0, 0.0);
-    vec2 disp = dir * (0.04 * env);
+    vec2 disp = dir * (amplitude * env);
     return vec3(disp.x, disp.y, clamp(env, 0.0, 1.0));
+}
+
+vec3 kine_shockwave(vec2 uv, vec2 origin, float t) {
+    return kine_shockwave_params(uv, origin, t, 0.14, 0.04);
 }
 "#;
 
-/// Blackbody-inspired ember color ramp matching `kine::color::ember_ramp`.
+/// Blackbody-inspired ember color ramp matching `kine::color::ember_ramp` (`mediump`-safe).
 ///
 /// Entry point: `vec3 kine_ember_ramp(float heat)`
 pub const EMBER_RAMP: &str = r#"

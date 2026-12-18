@@ -26,8 +26,8 @@ pub mod tui;
 pub mod prelude {
     pub use crate::clock::{Dir, Easing, Timeline};
     pub use crate::color::{Rgb8, RgbF32, RgbaF32};
-    pub use crate::config::{AnimConfig, AnimStyle, SpringPreset};
-    pub use crate::effects::{DeformField, DeformSample};
+    pub use crate::config::{AnimConfig, AnimKind, AnimStyle, RenderKind, SpringPreset};
+    pub use crate::effects::{DeformEffect, DeformField, DeformSample};
     pub use crate::spring::{
         edges_to_rect, rect_to_edges, Inertia, RectI32, RetargetPolicy, Spring, SpringParams,
         VelocityTracker,
